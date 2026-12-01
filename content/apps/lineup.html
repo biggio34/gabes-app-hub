@@ -109,6 +109,31 @@
       color: #854d0e;
     }
 
+    .lineup-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-width: 100%;
+    }
+
+    .lineup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
+
+    .lineup-actions button {
+      max-width: 100%;
+    }
+
+    @media (max-width: 420px) {
+      .lineup-actions { width: 100%; }
+    }
+
     #game-meta {
       background: #fff;
       border-bottom: 1px solid #e7e5e4;
@@ -321,8 +346,8 @@
   </div>
   <div class="max-w-[1280px] mx-auto">
     <!-- Header -->
-    <div class="bg-white border-b border-stone-200 px-4 py-2 sticky top-0 z-40">
-      <div class="flex items-center justify-between max-w-screen-xl mx-auto">
+    <div class="lineup-header bg-white border-b border-stone-200 px-3 py-2 sticky top-0 z-40">
+      <div class="lineup-header-row max-w-screen-xl mx-auto">
         <div class="flex items-center gap-x-3">
           <a class='flex items-center gap-x-1.5 text-sm font-medium text-stone-500 hover:text-red-600 transition-colors mr-1' href='/' id='back-to-hub'>
             <i class="fa-solid fa-arrow-left"></i>
@@ -341,7 +366,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-x-2">
+        <div class="lineup-actions">
           <!-- Game Info -->
           <div class="hidden md:flex items-center bg-white border border-stone-200 rounded-2xl px-3 py-1.5 text-sm">
             <input id="team-name" 
