@@ -315,6 +315,31 @@
       font-weight: 900;
     }
 
+    .field {
+      display: block;
+      margin: 10px 0 0;
+      font-size: 0.78rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .field input {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      min-height: 52px;
+      border-radius: 14px;
+      border: 2px solid var(--line);
+      background: #fff;
+      padding: 8px 12px;
+      font: inherit;
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
     .tiebreaker {
       width: 100%;
       min-height: 56px;
@@ -486,6 +511,8 @@
     var effectText = "";
     var courtesyFor = "";
     var illegalReason = "";
+    var startOpponent = "";
+    var startDate = "";
     var loadNote = "";
     var booting = true;
     var loadToken = 0;
@@ -889,9 +916,13 @@
         : "No subs.";
       var out = lineup.out.length ? '<p class="hint">Out: ' + lineup.out.map(function (row) { return esc(row.label); }).join(", ") + "</p>" : "";
       var flexLine = lineup.flexLabel ? '<p class="hint" id="flex-note">Flex: ' + esc(lineup.flexLabel) + ". Defense only, unless she bats in the DP's spot or the DP takes her position.</p>" : "";
+      var prefill = GameManager.startPrefill(game);
+      var matchup = [prefill.opponent ? "vs " + prefill.opponent : "", GameManager.formatGameDate(prefill.gameDate)].filter(Boolean).join(" · ");
+      var matchupHtml = matchup ? '<p class="hint" id="matchup">' + esc(matchup) + "</p>" : "";
       return '<div class="wrap" data-screen="detail">'
         + headerHtml(lineup.name, teamName, "Games")
         + '<p class="format-badge" id="lineup-format">' + esc(lineup.formatLabel || "Bat the roster") + "</p>"
+        + matchupHtml
         + '<p class="hint">' + esc(lineup.formatDetail || "") + "</p>"
         + "<main>"
         + '<div class="lineup-grid">'
@@ -1035,9 +1066,19 @@
 
     function sideSheet() {
       if (sheet !== "side") return "";
+      var ask = startOpponent
+        ? ""
+        : '<p class="hint">No opponent on this lineup. Type one, or the scoreboard will say Opp.</p>';
       return '<div class="sheet" id="side-sheet" data-screen="side"><div class="sheet-card">'
         + "<h2>Start game</h2>"
         + '<p class="hint">Away bats in the top. Home bats in the bottom. If the home team leads after the top of the last inning, the bottom is skipped.</p>'
+        + ask
+        + '<label class="field">Opponent'
+        + '<input id="start-opponent" type="text" autocomplete="off" enterkeyhint="done" placeholder="Opponent" value="' + esc(startOpponent) + '">'
+        + "</label>"
+        + '<label class="field">Game date'
+        + '<input id="start-date" type="date" value="' + esc(startDate) + '">'
+        + "</label>"
         + '<div class="stepper"><button type="button" data-action="set-innings" data-delta="-1" aria-label="Fewer innings">−</button>'
         + '<p id="inning-count">' + plannedInnings + (plannedInnings === 1 ? " inning" : " innings") + "</p>"
         + '<button type="button" data-action="set-innings" data-delta="1" aria-label="More innings">+</button></div>'
@@ -1182,10 +1223,18 @@
       render();
     }
 
+    function readStartFields() {
+      var opp = document.getElementById("start-opponent");
+      var date = document.getElementById("start-date");
+      if (opp) startOpponent = opp.value;
+      if (date) startDate = date.value;
+    }
+
     function onClick(event) {
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
+      if (sheet === "side") readStartFields();
       if (action === "back") {
         if (sheet === "confirm-half") {
           var backed = GameManager.undoOut(sessionFor(gameId));
@@ -1217,8 +1266,15 @@
         return;
       }
       if (action === "ask-side") {
+        var prefill = GameManager.startPrefill(findGame(gameId) || {});
+        startOpponent = prefill.opponent || "";
+        startDate = prefill.gameDate || "";
         sheet = "side";
         render();
+        if (!startOpponent) {
+          var blankOpponent = document.getElementById("start-opponent");
+          if (blankOpponent) blankOpponent.focus();
+        }
         return;
       }
       if (action === "close-sheet") {
@@ -1239,6 +1295,8 @@
           players: bundle().players,
           teamName: teamName,
           scheduledInnings: plannedInnings,
+          opponent: startOpponent,
+          gameDate: startDate,
         });
         gameId = session.lineupGameId;
         view = "live";

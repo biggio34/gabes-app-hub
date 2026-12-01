@@ -570,7 +570,148 @@ describe("game manager saved games", () => {
 
   it("names the opponent from the lineup game title", () => {
     assert.equal(GameManager.opponentLabel("vs. Eagles - May 3"), "Eagles");
-    assert.equal(GameManager.opponentLabel("New Game - Nov 20"), "Opponent");
+    assert.equal(GameManager.opponentLabel("vs. X - Date"), "X");
+    assert.equal(GameManager.opponentLabel("New Game - Nov 20"), "");
+    const nameless = start("home");
+    nameless.gameName = "New Game - Nov 20";
+    nameless.opponent = null;
+    assert.equal(GameManager.scoreboardRows(nameless).find((row) => row.team === "opp").label, "Opp");
+  });
+});
+
+describe("opponent carried from the lineup", () => {
+  const clock = new Date(2026, 10, 30);
+
+  it("reads date-first, date-last, and vs. titles, and leaves junk blank", () => {
+    assert.equal(GameManager.opponentLabel("Aug 23 - Venom"), "Venom");
+    assert.equal(GameManager.opponentLabel("Aug 23 – Venom"), "Venom");
+    assert.equal(GameManager.opponentLabel("August 23rd - Venom"), "Venom");
+    assert.equal(GameManager.opponentLabel("River City Rush - Aug 30"), "River City Rush");
+    assert.equal(GameManager.opponentLabel("River City Rush — Aug 30"), "River City Rush");
+    assert.equal(GameManager.opponentLabel("St. Paul - East - Aug 30"), "St. Paul - East");
+    assert.equal(GameManager.opponentLabel("vs. Hawks - May 3"), "Hawks");
+    assert.equal(GameManager.opponentLabel("versus River City Rush - Aug 30"), "River City Rush");
+    assert.equal(GameManager.opponentLabel("Saturday Game"), "");
+    assert.equal(GameManager.opponentLabel(""), "");
+    assert.equal(GameManager.gameDateFromName("Aug 23 - Venom", clock), "2026-08-23");
+    assert.equal(GameManager.gameDateFromName("River City Rush - Aug 30", clock), "2026-08-30");
+    assert.equal(GameManager.gameDateFromName("River City Rush - Aug 30, 2025", clock), "2025-08-30");
+    assert.equal(GameManager.gameDateFromName("vs. Eagles - May 3", clock), "2026-05-03");
+    assert.equal(GameManager.gameDateFromName("vs. X - Date", clock), "");
+    assert.equal(GameManager.gameDateFromName("8/23 - Venom", clock), "2026-08-23");
+  });
+
+  it("never treats MN Elks 16U Fransen as the opponent", () => {
+    assert.equal(GameManager.OUR_TEAM_NAME, "MN Elks 16U Fransen");
+    assert.equal(GameManager.isOurTeam("MN Elks 16U Fransen"), true);
+    assert.equal(GameManager.isOurTeam("mn elks 16u"), true);
+    assert.equal(GameManager.opponentLabel("MN Elks 16U Fransen - Aug 30"), "");
+    assert.equal(GameManager.opponentLabel("Aug 23 - MN Elks 16U Fransen"), "");
+    assert.equal(GameManager.opponentLabel("vs. MN Elks 16U Fransen - May 3"), "");
+    assert.equal(GameManager.cleanOpponent("MN Elks 16U Fransen"), "");
+    assert.equal(GameManager.suggestedGameName("MN Elks 16U Fransen", "2026-08-23"), "Aug 23");
+    const state = GameManager.createLiveGame({
+      side: "home",
+      game: {
+        id: "us",
+        name: "Aug 23 - Venom",
+        opponent: "MN Elks 16U Fransen",
+        battingOrder: ["mia"],
+      },
+      players: players(),
+      opponent: "MN Elks 16U Fransen",
+    }, 1000);
+    assert.equal(GameManager.scoreboardRows(state).find((row) => row.team === "opp").label, "Opp");
+  });
+
+  it("prefers the saved opponent and date over the lineup title", () => {
+    const record = {
+      version: 2,
+      games: [{
+        id: "game-venom",
+        name: "Saturday scrimmage",
+        opponent: "Venom",
+        gameDate: "2026-08-23",
+        battingOrder: ["mia"],
+        defensivePositions: { P: "mia" },
+      }],
+    };
+    const game = GameManager.gamesFromLineupRecord(record)[0];
+    assert.equal(game.opponent, "Venom");
+    assert.equal(game.gameDate, "2026-08-23");
+    const prefill = GameManager.startPrefill(game, clock);
+    assert.deepEqual(prefill, { opponent: "Venom", gameDate: "2026-08-23" });
+    const state = GameManager.createLiveGame({
+      side: "away",
+      game: game,
+      players: players(),
+      opponent: prefill.opponent,
+      gameDate: prefill.gameDate,
+      teamName: "MN Elks 16U Fransen",
+    }, 1000);
+    assert.equal(state.opponent, "Venom");
+    assert.equal(state.gameDate, "2026-08-23");
+    assert.equal(GameManager.scoreboardRows(state).map((row) => row.label).join(" / "), "Us / Venom");
+    const edited = GameManager.createLiveGame({
+      side: "home",
+      game: game,
+      players: players(),
+      opponent: "Venom 18U",
+      gameDate: "2026-08-24",
+    }, 1000);
+    assert.equal(GameManager.scoreboardRows(edited)[0].label, "Venom 18U");
+    assert.equal(edited.gameDate, "2026-08-24");
+  });
+
+  it("fills Start game from old lineup titles and leaves a blank opponent when nothing parses", () => {
+    assert.deepEqual(GameManager.startPrefill({ name: "Aug 23 - Venom" }, clock), {
+      opponent: "Venom",
+      gameDate: "2026-08-23",
+    });
+    assert.deepEqual(GameManager.startPrefill({ name: "River City Rush - Aug 30" }, clock), {
+      opponent: "River City Rush",
+      gameDate: "2026-08-30",
+    });
+    assert.deepEqual(GameManager.startPrefill({ id: "legacy", gameInfo: "vs. Hawks - May 3" }, clock), {
+      opponent: "Hawks",
+      gameDate: "2026-05-03",
+    });
+    const blank = GameManager.startPrefill({ name: "New Game - Nov 20" }, clock);
+    assert.equal(blank.opponent, "");
+    assert.equal(blank.gameDate, "2026-11-20");
+    const started = GameManager.createLiveGame({
+      side: "away",
+      game: { id: "old", name: "Aug 23 - Venom", battingOrder: ["mia"] },
+      players: players(),
+      opponent: GameManager.startPrefill({ name: "Aug 23 - Venom" }, clock).opponent,
+      gameDate: "2026-08-23",
+    }, 1000);
+    assert.equal(GameManager.scoreLine(started), "Us 0, Venom 0");
+    const cleared = GameManager.createLiveGame({
+      side: "home",
+      game: { id: "old", name: "Aug 23 - Venom", battingOrder: ["mia"] },
+      players: players(),
+      opponent: "",
+    }, 1000);
+    assert.equal(GameManager.scoreboardRows(cleared)[0].label, "Opp");
+  });
+
+  it("suggests Venom - Aug 23 when the game name is empty", () => {
+    assert.equal(GameManager.suggestedGameName("Venom", "2026-08-23"), "Venom - Aug 23");
+    assert.equal(GameManager.suggestedGameName("River City Rush", "2026-08-30"), "River City Rush - Aug 30");
+    assert.equal(GameManager.suggestedGameName("Venom", ""), "Venom");
+    assert.equal(GameManager.suggestedGameName("", ""), "");
+    assert.equal(GameManager.isPlaceholderGameName("New Game - Nov 20"), true);
+    assert.equal(GameManager.isPlaceholderGameName("Venom - Aug 23"), false);
+    const legacy = GameManager.gamesFromLineupRecord({
+      id: "legacy-lineup",
+      gameInfo: "vs. Lions",
+      opponent: "Lions",
+      gameDate: "2026-05-03",
+      battingOrder: ["mia"],
+    })[0];
+    assert.equal(legacy.opponent, "Lions");
+    assert.equal(legacy.gameDate, "2026-05-03");
   });
 });
 
@@ -973,6 +1114,20 @@ describe("game manager page", () => {
     assert.match(html, /id="tiebreaker"/);
     assert.match(html, /Tiebreaker/);
     assert.match(html, /id="lineup-format"/);
+    assert.match(html, /id="start-opponent"/);
+    assert.match(html, /id="start-date"/);
+    assert.match(html, /GameManager\.startPrefill\(/);
+    assert.match(html, /opponent: startOpponent/);
+    assert.match(html, /gameDate: startDate/);
+    const lineup = fs.readFileSync(path.join(__dirname, "../apps/lineup.html"), "utf8");
+    assert.match(lineup, /id="game-opponent"/);
+    assert.match(lineup, /id="game-date"/);
+    assert.match(lineup, /id="game-info"/);
+    assert.match(lineup, /game\.opponent/);
+    assert.match(lineup, /game\.gameDate/);
+    assert.match(lineup, /GameManager\.suggestedGameName/);
+    assert.equal(lineup.includes("We are HOME"), false);
+    assert.equal(lineup.includes("We are AWAY"), false);
     assert.match(html, /data-action="ask-sub"/);
     assert.match(html, /data-action="swap-dp-flex"/);
     assert.match(html, /id="illegal-sheet"/);
