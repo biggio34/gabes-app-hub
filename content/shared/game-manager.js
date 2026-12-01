@@ -73,7 +73,7 @@
   function slimGame(game) {
     if (!game || game.id == null || String(game.id).trim() === "") return null;
     const defenses = Array.isArray(game.inningDefenses) ? game.inningDefenses.map(cloneDefense) : [];
-    return {
+    const slim = {
       id: String(game.id),
       name: String(game.name || game.gameInfo || "Untitled Game").trim() || "Untitled Game",
       battingMode: normalizeMode(game.battingMode),
@@ -83,6 +83,11 @@
       unavailableIds: Array.isArray(game.unavailableIds) ? game.unavailableIds.map(String) : [],
       lastUpdated: Number(game.lastUpdated) || Number(game.contentUpdatedAt) || 0,
     };
+    const opponent = cleanOpponent(game.opponent);
+    const gameDate = cleanIsoDate(game.gameDate);
+    if (opponent) slim.opponent = opponent;
+    if (gameDate) slim.gameDate = gameDate;
+    return slim;
   }
 
   function normalizeMode(mode) {
@@ -708,6 +713,8 @@
       const game = slimGame({
         id: record.id || "legacy-lineup",
         name: record.gameInfo || record.name || "Migrated Lineup",
+        opponent: record.opponent,
+        gameDate: record.gameDate,
         battingOrder: record.battingOrder,
         defensivePositions: record.defensivePositions,
         inningDefenses: record.inningDefenses,
@@ -754,12 +761,226 @@
     return (half === "bottom" ? "Bot" : "Top") + " " + ordinal(n);
   }
 
+  const OUR_TEAM_NAME = "MN Elks 16U Fransen";
+  const OUR_TEAM_NAMES = {
+    "mn elks 16u fransen": true,
+    "mn elks 16u": true,
+    "elks 16u fransen": true,
+    "mn elks": true,
+  };
+  const MONTH_INDEX = {
+    jan: 0, january: 0,
+    feb: 1, february: 1,
+    mar: 2, march: 2,
+    apr: 3, april: 3,
+    may: 4,
+    jun: 5, june: 5,
+    jul: 6, july: 6,
+    aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9,
+    nov: 10, november: 10,
+    dec: 11, december: 11,
+  };
+  const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function normalizeClubName(value) {
+    return String(value || "")
+      .toLowerCase()
+      .replace(/[.'’]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function isOurTeam(value) {
+    return Boolean(OUR_TEAM_NAMES[normalizeClubName(value)]);
+  }
+
+  function isPlaceholderOpponent(value) {
+    const name = normalizeClubName(value);
+    return name === "opponent"
+      || name === "opp"
+      || name === "new game"
+      || name === "first game"
+      || name === "untitled"
+      || name === "untitled game"
+      || name === "migrated lineup"
+      || name === "game lineup"
+      || name === "game"
+      || name === "tbd"
+      || name === "tba"
+      || name === "unknown";
+  }
+
+  function isPlaceholderGameName(value) {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return true;
+    return /^(new game|first game|untitled game|untitled|migrated lineup|game lineup)(\s*[-–—].*)?$/i.test(trimmed);
+  }
+
+  function cleanOpponent(value) {
+    const text = String(value || "")
+      .replace(/\s+\d{1,2}(:\d{2})?\s*(a\.?m\.?|p\.?m\.?)$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text || isOurTeam(text) || isPlaceholderOpponent(text)) return "";
+    return text;
+  }
+
+  function cleanIsoDate(value) {
+    const text = String(value || "").trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) return "";
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return "";
+    return text;
+  }
+
+  function formatGameDate(iso) {
+    const text = cleanIsoDate(iso);
+    if (!text) return "";
+    const month = MONTH_LABELS[Number(text.slice(5, 7)) - 1];
+    const day = Number(text.slice(8, 10));
+    if (!month || !day) return "";
+    return month + " " + day;
+  }
+
+  function parseDateChunk(chunk) {
+    const text = String(chunk || "")
+      .trim()
+      .replace(/,/g, " ")
+      .replace(/\s+\d{1,2}(:\d{2})?\s*(a\.?m\.?|p\.?m\.?)$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    let match = text.match(/^([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?$/);
+    if (match && Object.prototype.hasOwnProperty.call(MONTH_INDEX, match[1].toLowerCase())) {
+      const day = Number(match[2]);
+      if (day < 1 || day > 31) return null;
+      return {
+        month: MONTH_INDEX[match[1].toLowerCase()],
+        day: day,
+        year: match[3] ? Number(match[3]) : null,
+      };
+    }
+    match = text.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/);
+    if (match) {
+      const month = Number(match[1]) - 1;
+      const day = Number(match[2]);
+      if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+      let year = null;
+      if (match[3]) {
+        year = Number(match[3]);
+        if (year < 100) year += 2000;
+      }
+      return { month: month, day: day, year: year };
+    }
+    match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      const month = Number(match[2]) - 1;
+      const day = Number(match[3]);
+      if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+      return { month: month, day: day, year: Number(match[1]) };
+    }
+    return null;
+  }
+
+  function dashParts(value) {
+    return String(value || "")
+      .split(/\s*[-–—]\s*/)
+      .map(function (part) { return part.trim(); })
+      .filter(Boolean);
+  }
+
+  function dateFromParts(parts) {
+    if (!parts.length) return null;
+    return parseDateChunk(parts[parts.length - 1]) || parseDateChunk(parts[0]);
+  }
+
+  function opponentFromParts(parts) {
+    if (parts.length < 2) return "";
+    if (parseDateChunk(parts[0])) return cleanOpponent(parts.slice(1).join(" - "));
+    if (parseDateChunk(parts[parts.length - 1])) return cleanOpponent(parts.slice(0, -1).join(" - "));
+    return "";
+  }
+
   function opponentLabel(gameName) {
     const name = String(gameName || "").trim();
-    const match = name.match(/^(?:vs\.?|v\.?|versus|@|at)\s+(.+)$/i);
-    if (!match) return "";
-    const trimmed = match[1].replace(/\s+[-–—].*$/, "").trim();
-    return trimmed || "";
+    if (!name) return "";
+    const versus = name.match(/^(?:vs\.?|v\.?|versus|@|at)\s+(.+)$/i);
+    if (versus) {
+      const parts = dashParts(versus[1]);
+      const fromDate = opponentFromParts(parts);
+      if (fromDate) return fromDate;
+      if (parts.length >= 2 && (parseDateChunk(parts[0]) || parseDateChunk(parts[parts.length - 1]))) return "";
+      return cleanOpponent(versus[1].replace(/\s+[-–—].*$/, ""));
+    }
+    return opponentFromParts(dashParts(name));
+  }
+
+  function defaultYearFor(month, day, now) {
+    const clock = now instanceof Date ? now : new Date();
+    let year = clock.getFullYear();
+    const candidate = new Date(year, month, day);
+    const horizon = new Date(clock.getFullYear(), clock.getMonth(), clock.getDate());
+    horizon.setDate(horizon.getDate() + 45);
+    if (candidate > horizon) year -= 1;
+    return year;
+  }
+
+  function isoFromParts(found, now) {
+    if (!found) return "";
+    const year = found.year || defaultYearFor(found.month, found.day, now);
+    const month = String(found.month + 1).padStart(2, "0");
+    const day = String(found.day).padStart(2, "0");
+    return year + "-" + month + "-" + day;
+  }
+
+  function gameDateFromName(gameName, now) {
+    const name = String(gameName || "").trim();
+    if (!name) return "";
+    const versus = name.match(/^(?:vs\.?|versus)\s+(.+)$/i);
+    const source = versus ? versus[1] : name;
+    return isoFromParts(dateFromParts(dashParts(source)), now);
+  }
+
+  function suggestedGameName(opponent, gameDate) {
+    const opp = cleanOpponent(opponent);
+    const label = formatGameDate(gameDate);
+    if (opp && label) return opp + " - " + label;
+    if (opp) return opp;
+    if (label) return label;
+    return "";
+  }
+
+  function startPrefill(game, now) {
+    const source = game && typeof game === "object" ? game : {};
+    const name = source.name || source.gameInfo || "";
+    const explicitOpponent = cleanOpponent(source.opponent);
+    const parsedOpponent = opponentLabel(name);
+    const explicitDate = cleanIsoDate(source.gameDate);
+    return {
+      opponent: explicitOpponent || parsedOpponent,
+      gameDate: explicitDate || gameDateFromName(name, now),
+    };
+  }
+
+  function confirmedOpponent(input, snapshot) {
+    if (input && Object.prototype.hasOwnProperty.call(input, "opponent")) {
+      return cleanOpponent(input.opponent);
+    }
+    if (snapshot && typeof snapshot.opponent === "string" && snapshot.opponent.trim()) {
+      return cleanOpponent(snapshot.opponent);
+    }
+    return null;
+  }
+
+  function confirmedDate(input, snapshot) {
+    if (input && Object.prototype.hasOwnProperty.call(input, "gameDate")) {
+      return cleanIsoDate(input.gameDate);
+    }
+    if (snapshot && snapshot.gameDate) return cleanIsoDate(snapshot.gameDate);
+    return "";
   }
 
   function teamWords(name) {
@@ -802,7 +1023,9 @@
   }
 
   function oppFullName(state) {
-    const entered = String((state && state.oppName) || opponentLabel(state && state.gameName) || "").trim();
+    const entered = cleanOpponent(state && state.oppName)
+      || cleanOpponent(state && state.opponent)
+      || opponentLabel(state && state.gameName);
     return entered;
   }
 
@@ -907,6 +1130,15 @@
       throw new Error("The DP and the FLEX have to be different players.");
     }
     const stamp = now || Date.now();
+    const sheetOpp = input && Object.prototype.hasOwnProperty.call(input, "oppName")
+      ? cleanOpponent(input.oppName)
+      : null;
+    const lineupOpp = confirmedOpponent(
+      sheetOpp == null ? input : {},
+      snapshot,
+    );
+    const oppName = sheetOpp == null ? (lineupOpp || "") : sheetOpp;
+    const gameDate = confirmedDate(input, snapshot);
     return {
       lineupGameId: snapshot.id,
       side: side,
@@ -951,7 +1183,7 @@
       clubName: input && input.clubName ? String(input.clubName) : "",
       teamAbbr: "",
       oppAbbr: "",
-      oppName: input && input.oppName ? String(input.oppName) : "",
+      oppName: oppName,
       playLog: [],
       itbFrom: input && input.itbFrom ? clampScheduledInnings(input.itbFrom) : 0,
       timeLimit: false,
@@ -965,7 +1197,9 @@
       baseRunners: ["", "", ""],
       players: Array.isArray(input.players) ? input.players.map(slimPlayer).filter(Boolean) : [],
       lineupSnapshot: snapshot,
-      gameName: input && input.oppName ? withOpponent(snapshot.name, input.oppName) : snapshot.name,
+      gameName: oppName ? withOpponent(snapshot.name, oppName) : snapshot.name,
+      opponent: oppName || null,
+      gameDate: gameDate,
       teamName: String((input && input.teamName) || ""),
       startedAt: stamp,
       updatedAt: stamp,
@@ -1918,6 +2152,8 @@
       players: Array.isArray(raw.players) ? raw.players.map(slimPlayer).filter(Boolean) : [],
       lineupSnapshot: snapshot,
       gameName: String(raw.gameName || (snapshot && snapshot.name) || "Game"),
+      opponent: typeof raw.opponent === "string" ? cleanOpponent(raw.opponent) : (cleanOpponent(raw.oppName) || null),
+      gameDate: cleanIsoDate(raw.gameDate),
       teamName: String(raw.teamName || "Elks"),
       finalUs: raw.status === "played" ? (finalUs == null ? 0 : finalUs) : undefined,
       finalOpp: raw.status === "played" ? (finalOpp == null ? 0 : finalOpp) : undefined,
@@ -2953,7 +3189,16 @@
     battingSide: battingSide,
     roleFor: roleFor,
     halfLabel: halfLabel,
+    OUR_TEAM_NAME: OUR_TEAM_NAME,
     opponentLabel: opponentLabel,
+    startPrefill: startPrefill,
+    suggestedGameName: suggestedGameName,
+    formatGameDate: formatGameDate,
+    gameDateFromName: gameDateFromName,
+    isOurTeam: isOurTeam,
+    isPlaceholderGameName: isPlaceholderGameName,
+    cleanOpponent: cleanOpponent,
+    cleanIsoDate: cleanIsoDate,
     defenseForInning: defenseForInning,
     clampScheduledInnings: clampScheduledInnings,
     isExtraHalf: isExtraHalf,

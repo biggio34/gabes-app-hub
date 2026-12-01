@@ -478,6 +478,7 @@
     var baseHoldTimer = 0;
     var baseHeld = false;
     var oppDraft = "";
+    var startDate = "";
     var dpDraft = "";
     var flexDraft = "";
     var endReason = "final";
@@ -511,7 +512,7 @@
     }
 
     function teamLabel(team) {
-      return [team.clubName, team.name].filter(Boolean).join(" ") || "Us";
+      return [team.clubName, team.name].filter(Boolean).join(" ") || "MN Elks";
     }
 
     function pinRealTeam() {
@@ -1394,7 +1395,7 @@
       if (sheet !== "side") return "";
       var game = findGame(gameId);
       var awayOn = plannedSide !== "home";
-      var opp = oppDraft || (game ? GameManager.opponentLabel(game.name) : "");
+      var opp = oppDraft;
       var dpPick = "";
       if (game && game.battingMode === "dp-flex" && !GameManager.createLiveGame) dpPick = "";
       var needDp = game && game.battingMode === "dp-flex";
@@ -1411,9 +1412,11 @@
       return '<div class="sheet" id="side-sheet" data-screen="side"><div class="sheet-card" role="dialog" aria-modal="true">'
         + "<h2>Start game</h2>"
         + errorHtml()
-        + '<p class="hint">Us: ' + esc(teamLabel(currentTeam())) + "</p>"
+        + '<p class="hint">' + esc(teamLabel(currentTeam())) + "</p>"
         + '<label class="hint" for="opp-name">Opponent</label>'
-        + '<input id="opp-name" class="text-input" data-field="opp" value="' + esc(opp) + '" maxlength="60">'
+        + '<input id="opp-name" class="text-input" data-field="opp" value="' + esc(opp) + '" maxlength="60" autocomplete="off">'
+        + '<label class="hint" for="start-date">Game date</label>'
+        + '<input id="start-date" class="text-input" type="date" value="' + esc(startDate) + '">'
         + '<div class="stepper"><button type="button" data-action="set-innings" data-delta="-1" aria-label="Fewer innings">−</button>'
         + '<p id="inning-count"><span class="num-face">' + plannedInnings + "</span> " + (plannedInnings === 1 ? "inning" : "innings") + "</p>"
         + '<button type="button" data-action="set-innings" data-delta="1" aria-label="More innings">+</button></div>'
@@ -1684,6 +1687,12 @@
       var button = event.target.closest("[data-action]");
       if (!button) return;
       var action = button.getAttribute("data-action");
+      if (sheet === "side" && action !== "ask-side") {
+        var liveOpp = document.getElementById("opp-name");
+        var liveDate = document.getElementById("start-date");
+        if (liveOpp) oppDraft = liveOpp.value;
+        if (liveDate) startDate = liveDate.value;
+      }
       if (runnerOutPick && action !== "base") {
         runnerOutPick = false;
         if (action === "cancel-runner") {
@@ -1715,8 +1724,15 @@
         return;
       }
       if (action === "ask-side") {
+        var opening = GameManager.startPrefill(findGame(gameId) || {});
+        oppDraft = opening.opponent || "";
+        startDate = opening.gameDate || "";
         sheet = "side";
         render();
+        if (!oppDraft) {
+          var blankOpponent = document.getElementById("opp-name");
+          if (blankOpponent) blankOpponent.focus();
+        }
         return;
       }
       if (action === "close-sheet") {
@@ -1755,7 +1771,9 @@
         var game = findGame(gameId);
         if (!game) return;
         var oppInput = document.getElementById("opp-name");
+        var dateInput = document.getElementById("start-date");
         if (oppInput) oppDraft = oppInput.value;
+        if (dateInput) startDate = dateInput.value;
         var hubTeam = currentTeam();
         if (game.battingMode === "dp-flex" && (!dpDraft || !flexDraft)) {
           errorText = "Pick the DP and the FLEX before the game starts.";
@@ -1770,6 +1788,7 @@
           clubName: hubTeam.clubName || "",
           scheduledInnings: plannedInnings,
           oppName: oppDraft,
+          gameDate: startDate,
           dpId: dpDraft,
           flexId: flexDraft,
         };
@@ -2179,6 +2198,10 @@
         return;
       }
       if (action === "set-innings") {
+        var dateField = document.getElementById("start-date");
+        var oppField = document.getElementById("opp-name");
+        if (oppField) oppDraft = oppField.value;
+        if (dateField) startDate = dateField.value;
         var delta = parseInt(button.getAttribute("data-delta"), 10) || 0;
         plannedInnings = GameManager.clampScheduledInnings(plannedInnings + delta);
         render();

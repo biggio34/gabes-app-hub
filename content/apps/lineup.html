@@ -7,8 +7,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="../shared/elks-data.js"></script>
-  <script src="../shared/inning-defense.js"></script>
+    <script src="../shared/elks-data.js"></script>
+    <script src="../shared/inning-defense.js"></script>
+    <script src="../shared/game-manager.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
     
@@ -106,6 +107,93 @@
       font-weight: 700;
       font-size: 15px;
       color: #854d0e;
+    }
+
+    .lineup-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-width: 100%;
+    }
+
+    .lineup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
+
+    .lineup-actions button {
+      max-width: 100%;
+    }
+
+    @media (max-width: 420px) {
+      .lineup-actions { width: 100%; }
+    }
+
+    #game-meta {
+      background: #fff;
+      border-bottom: 1px solid #e7e5e4;
+      padding: 8px 12px 10px;
+    }
+
+    #game-meta .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    #game-meta .meta-opponent { grid-column: 1 / -1; }
+
+    #game-meta label span {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #78716c;
+    }
+
+    #game-meta input {
+      width: 100%;
+      margin-top: 2px;
+      border: 1px solid #d6d3d1;
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 16px;
+      font-family: inherit;
+      background: #fff;
+    }
+
+    #game-opponent { font-weight: 700; color: #7f1d1d; }
+
+    #opponent-warning {
+      max-width: 1280px;
+      margin: 4px auto 0;
+      color: #9f1239;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    #opponent-warning:empty { display: none; }
+
+    #game-meta .meta-note {
+      max-width: 1280px;
+      margin: 6px auto 0;
+      color: #78716c;
+      font-size: 11px;
+    }
+
+    @media (min-width: 768px) {
+      #game-meta .meta-grid {
+        grid-template-columns: minmax(0, 1.2fr) 11rem minmax(0, 1fr);
+      }
+      #game-meta .meta-opponent { grid-column: auto; }
     }
 
     .softball-field {
@@ -258,8 +346,8 @@
   </div>
   <div class="max-w-[1280px] mx-auto">
     <!-- Header -->
-    <div class="bg-white border-b border-stone-200 px-4 py-2 sticky top-0 z-40">
-      <div class="flex items-center justify-between max-w-screen-xl mx-auto">
+    <div class="lineup-header bg-white border-b border-stone-200 px-3 py-2 sticky top-0 z-40">
+      <div class="lineup-header-row max-w-screen-xl mx-auto">
         <div class="flex items-center gap-x-3">
           <a class='flex items-center gap-x-1.5 text-sm font-medium text-stone-500 hover:text-red-600 transition-colors mr-1' href='/' id='back-to-hub'>
             <i class="fa-solid fa-arrow-left"></i>
@@ -278,17 +366,12 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-x-2">
+        <div class="lineup-actions">
           <!-- Game Info -->
           <div class="hidden md:flex items-center bg-white border border-stone-200 rounded-2xl px-3 py-1.5 text-sm">
             <input id="team-name" 
-                   class="font-semibold bg-transparent w-28 focus:outline-none text-red-900" 
+                   class="font-semibold bg-transparent w-36 focus:outline-none text-red-900" 
                    value="MN Elks 16U" 
-                   onchange="updateGameInfo()">
-            <span class="text-stone-400 mx-1.5">•</span>
-            <input id="game-info" 
-                   class="bg-transparent w-44 text-stone-600 focus:outline-none text-sm" 
-                   placeholder="vs. Opponent - Date"
                    onchange="updateGameInfo()">
           </div>
 
@@ -331,6 +414,25 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div id="game-meta">
+      <div class="meta-grid">
+        <label class="meta-opponent">
+          <span>Opponent</span>
+          <input id="game-opponent" type="text" autocomplete="off" enterkeyhint="next" placeholder="Venom" oninput="updateGameInfo()">
+        </label>
+        <label>
+          <span>Game date</span>
+          <input id="game-date" type="date" oninput="updateGameInfo()" onchange="updateGameInfo()">
+        </label>
+        <label>
+          <span>Game name</span>
+          <input id="game-info" type="text" autocomplete="off" placeholder="Venom - Aug 23" oninput="updateGameInfo()">
+        </label>
+      </div>
+      <p id="opponent-warning"></p>
+      <p class="meta-note">Home or away is chosen in Game Manager, at the coin flip.</p>
     </div>
 
     <div class="p-1 max-w-screen-xl mx-auto">
@@ -703,6 +805,9 @@
     let state = {
       teamName: "MN Elks 16U",
       gameInfo: "",
+      opponent: "",
+      gameDate: "",
+      lastSuggestedName: "",
       players: [],
       battingOrder: [],
       defensivePositions: {
@@ -923,6 +1028,8 @@
     function lineupContentKey(game) {
       return JSON.stringify(stableLineupValue({
         name: game.name || "",
+        opponent: game.opponent || "",
+        gameDate: game.gameDate || "",
         battingMode: game.battingMode || "roster",
         battingOrder: game.battingOrder || [],
         defensivePositions: game.defensivePositions || {},
@@ -939,7 +1046,10 @@
       if (!rosterReadyForLineupPrune()) return;
       const before = lineupContentKey(game);
       const plan = snapshotInningPlan();
-      game.name = state.gameInfo || "Untitled Game";
+      const suggested = window.GameManager ? GameManager.suggestedGameName(state.opponent, state.gameDate) : "";
+      game.name = (state.gameInfo || "").trim() || suggested || "Untitled Game";
+      game.opponent = window.GameManager ? GameManager.cleanOpponent(state.opponent) : (state.opponent || "").trim();
+      game.gameDate = window.GameManager ? GameManager.cleanIsoDate(state.gameDate) : (state.gameDate || "");
       game.battingMode = state.battingMode;
       game.battingOrder = Array.isArray(state.battingOrder) ? [...state.battingOrder] : [];
       game.defensivePositions = plan.defensivePositions;
@@ -953,6 +1063,18 @@
       game.lastUpdated = Date.now();
     }
 
+    function applyGameMeta(game) {
+      const source = game || {};
+      const prefill = window.GameManager
+        ? GameManager.startPrefill(source)
+        : { opponent: source.opponent || "", gameDate: source.gameDate || "" };
+      state.opponent = prefill.opponent || "";
+      state.gameDate = prefill.gameDate || "";
+      state.gameInfo = source.name || "";
+      const suggested = window.GameManager ? GameManager.suggestedGameName(state.opponent, state.gameDate) : "";
+      state.lastSuggestedName = suggested && state.gameInfo.trim() === suggested ? suggested : "";
+    }
+
     function loadGameIntoState(gameId) {
       const game = games.find(g => g.id === gameId);
       if (!game) return false;
@@ -960,7 +1082,7 @@
       state.battingMode = game.battingMode || "roster";
       state.battingOrder = Array.isArray(game.battingOrder) ? [...game.battingOrder] : [];
       state.unavailableIds = Array.isArray(game.unavailableIds) ? [...game.unavailableIds] : [];
-      state.gameInfo = game.name || "";
+      applyGameMeta(game);
       applyInningPlanFromGame(game);
       stripUnavailableFromLineup();
       ensureInningPlan();
@@ -980,6 +1102,8 @@
       const initialGame = {
         id: id,
         name: state.gameInfo || "First Game",
+        opponent: state.opponent || "",
+        gameDate: state.gameDate || "",
         battingMode: state.battingMode || "roster",
         battingOrder: Array.isArray(state.battingOrder) ? [...state.battingOrder] : [],
         defensivePositions: plan.defensivePositions,
@@ -1086,6 +1210,8 @@
       const migratedGame = {
         id: migId,
         name: old.gameInfo || "Migrated Lineup",
+        opponent: old.opponent || "",
+        gameDate: old.gameDate || "",
         battingMode: old.battingMode || "roster",
         battingOrder: Array.isArray(old.battingOrder) ? [...old.battingOrder] : [],
         defensivePositions: old.defensivePositions || {},
@@ -1333,6 +1459,8 @@
       const newGame = {
         id: id,
         name: "New Game - " + new Date().toLocaleDateString(undefined, {month:'short', day:'numeric'}),
+        opponent: "",
+        gameDate: "",
         battingMode: state.battingMode || "roster",
         battingOrder: [],
         defensivePositions: {},
@@ -1353,11 +1481,13 @@
       // close modal if open and focus name for quick rename
       hideGamesModal();
       setTimeout(() => {
-        const gi = document.getElementById("game-info");
-        if (gi) {
-          gi.focus();
-          gi.select();
+        const opp = document.getElementById("game-opponent");
+        if (opp) {
+          opp.focus();
+          return;
         }
+        const gi = document.getElementById("game-info");
+        if (gi) gi.focus();
       }, 50);
     }
 
@@ -1405,10 +1535,14 @@
         const row = document.createElement("div");
         row.className = `group flex items-center gap-2 px-3 py-2 rounded-2xl border cursor-pointer ${isCurrent ? "bg-red-50 border-red-200" : "border-transparent hover:bg-stone-100"}`;
         const count = (game.battingOrder && game.battingOrder.length) || 0;
+        const when = game.gameDate && window.GameManager ? GameManager.formatGameDate(game.gameDate) : "";
+        const savedOpponent = window.GameManager ? GameManager.cleanOpponent(game.opponent) : (game.opponent || "");
+        const versus = savedOpponent ? "vs " + savedOpponent : "";
+        const matchup = [versus, when].filter(Boolean).join(" · ");
         row.innerHTML = `
           <div class="flex-1 min-w-0">
             <div class="font-medium truncate">${game.name || "Untitled"}</div>
-            <div class="text-[10px] text-stone-500">${count} batters • ${game.battingMode || ""}</div>
+            <div class="text-[10px] text-stone-500">${matchup ? matchup + " • " : ""}${count} batters • ${game.battingMode || ""}</div>
           </div>
           <div class="flex items-center gap-x-1 opacity-60 group-hover:opacity-100">
             ${isCurrent ? `<span class="text-[10px] px-1.5 py-px bg-red-200 text-red-700 rounded font-semibold">current</span>` : ""}
@@ -1723,19 +1857,58 @@
     function updateGameInfoInputs() {
       const teamInput = document.getElementById("team-name");
       const gameInput = document.getElementById("game-info");
+      const oppInput = document.getElementById("game-opponent");
+      const dateInput = document.getElementById("game-date");
+      const warning = document.getElementById("opponent-warning");
       if (teamInput) teamInput.value = state.teamName || "";
-      if (gameInput) gameInput.value = state.gameInfo || "";
+      if (oppInput) oppInput.value = state.opponent || "";
+      if (dateInput) dateInput.value = state.gameDate || "";
+      if (gameInput) {
+        gameInput.value = state.gameInfo || "";
+        const suggested = window.GameManager ? GameManager.suggestedGameName(state.opponent, state.gameDate) : "";
+        gameInput.placeholder = suggested || "Venom - Aug 23";
+      }
+      if (warning) {
+        warning.textContent = window.GameManager && GameManager.isOurTeam(state.opponent)
+          ? "MN Elks 16U Fransen is our team. Enter the opponent."
+          : "";
+      }
+    }
+
+    function syncGameMetaFromInputs() {
+      const teamInput = document.getElementById("team-name");
+      const gameInput = document.getElementById("game-info");
+      const oppInput = document.getElementById("game-opponent");
+      const dateInput = document.getElementById("game-date");
+      const warning = document.getElementById("opponent-warning");
+      if (teamInput) state.teamName = teamInput.value;
+      const typedOpponent = oppInput ? oppInput.value : (state.opponent || "");
+      state.opponent = typedOpponent.trim();
+      if (warning) {
+        warning.textContent = window.GameManager && GameManager.isOurTeam(state.opponent)
+          ? "MN Elks 16U Fransen is our team. Enter the opponent."
+          : "";
+      }
+      if (dateInput) state.gameDate = dateInput.value || "";
+      const suggested = window.GameManager ? GameManager.suggestedGameName(state.opponent, state.gameDate) : "";
+      const trimmedName = String(gameInput ? gameInput.value : (state.gameInfo || "")).trim();
+      const follows = !trimmedName
+        || (window.GameManager && GameManager.isPlaceholderGameName(trimmedName))
+        || (state.lastSuggestedName && trimmedName === state.lastSuggestedName);
+      const editingName = gameInput && document.activeElement === gameInput;
+      if (follows && suggested && !editingName) {
+        state.gameInfo = suggested;
+        state.lastSuggestedName = suggested;
+        if (gameInput && gameInput.value !== suggested) gameInput.value = suggested;
+      } else {
+        state.gameInfo = trimmedName;
+        if (!follows) state.lastSuggestedName = "";
+      }
+      if (gameInput) gameInput.placeholder = suggested || "Venom - Aug 23";
     }
 
     function updateGameInfo() {
-      const teamInput = document.getElementById("team-name");
-      const gameInput = document.getElementById("game-info");
-      
-      state.teamName = teamInput ? teamInput.value : state.teamName;
-      state.gameInfo = gameInput ? gameInput.value : state.gameInfo;
-      // immediately reflect name change in the current game record
-      const g = getCurrentGame();
-      if (g) g.name = state.gameInfo;
+      syncGameMetaFromInputs();
       saveState();
     }
 
@@ -3526,11 +3699,15 @@
       ensureInningPlan();
       const startingDefense = (state.inningDefenses && state.inningDefenses[0]) || state.defensivePositions || {};
 
-      const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const today = (state.gameDate && window.GameManager && GameManager.formatGameDate(state.gameDate))
+        || new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
       // Derive opponent name for PNG filename in the requested format: "MN Elks vs {opponent}"
-      let opponent = (state.gameInfo || '').trim();
-      if (opponent) {
+      let opponent = (state.opponent || "").trim();
+      if (window.GameManager && GameManager.isOurTeam(opponent)) opponent = "";
+      if (!opponent && window.GameManager) opponent = GameManager.opponentLabel(state.gameInfo || "");
+      if (!opponent) opponent = (state.gameInfo || "").trim();
+      if (opponent && !state.opponent) {
         // Prefer text immediately after "vs." / "vs " / "versus " anywhere in the string
         let m = opponent.match(/(?:^|[\s:])vs\.?\s+([A-Za-z][A-Za-z0-9 .'-]*?)(?:\s*[-–—|,]|\s+\d| vs\.? |$)/i);
         if (m && m[1]) {
@@ -3542,9 +3719,11 @@
         }
         // Drop trailing time-of-day if present (e.g. "Eagles 6pm")
         opponent = opponent.replace(/\s*\d{1,2}(:\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?$/i, '').trim();
-        // Sanitize for safe filenames
-        opponent = opponent.replace(/[\/\\:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
       }
+      if (opponent) {
+        opponent = opponent.replace(/[\/\\:*?"<>|]/g, "-").replace(/\s+/g, " ").trim();
+      }
+      if (window.GameManager && GameManager.isOurTeam(opponent)) opponent = "";
       const pngFilename = opponent ? `MN Elks vs ${opponent}.png` : 'MN Elks Lineup.png';
 
       let html = `
